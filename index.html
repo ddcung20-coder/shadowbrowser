@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>L-Search // Private Network</title>
+    <style>
+        /* === SYSTEM CORE === */
+        * { box-sizing: border-box; outline: none; }
+        body { 
+            margin: 0; padding: 0; 
+            background-color: #050505; color: #e0e0e0; 
+            font-family: 'Courier New', monospace; 
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+        }
+        a { color: #00ff41; text-decoration: none; }
+        a:hover { text-decoration: underline; background: #003300; }
+
+        /* === 1. TOP BAR === */
+        #toolbar {
+            height: 40px; background: #111; border-bottom: 1px solid #333;
+            display: flex; align-items: center; padding: 0 10px; gap: 10px; z-index: 100;
+        }
+        .status-dot { width: 8px; height: 8px; background: #00ff41; border-radius: 50%; box-shadow: 0 0 5px #00ff41; }
+        #address-input {
+            flex: 1; background: #000; border: 1px solid #333; color: #00ff41;
+            padding: 5px 10px; font-family: monospace; font-size: 13px;
+        }
+        .btn {
+            background: #222; color: #ccc; border: 1px solid #444;
+            padding: 4px 12px; cursor: pointer; font-size: 12px;
+        }
+        .btn:hover { background: #444; color: white; }
+        #panic-btn { background: #500; border-color: #900; color: white; }
+        #panic-btn:hover { background: #f00; }
+
+        /* === 2. MAIN VIEWPORT === */
+        #viewport { flex: 1; position: relative; overflow: hidden; }
+
+        /* === 3. L-SEARCH HOME (나만의 검색엔진 홈) === */
+        #l-home {
+            position: absolute; inset: 0; background: #050505;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 10;
+        }
+        .logo-area { text-align: center; margin-bottom: 40px; animation: glitch 2s infinite; }
+        .logo-main { font-size: 60px; font-weight: bold; letter-spacing: 5px; color: white; }
+        .logo-sub { font-size: 14px; color: #00ff41; letter-spacing: 2px; }
+        
+        .search-container { width: 600px; max-width: 90%; position: relative; }
+        .search-bar {
+            width: 100%; height: 50px; background: #111; border: 2px solid #333;
+            color: white; font-size: 18px; padding: 0 20px; font-family: monospace;
+            border-radius: 0; /* 각진 디자인 */
+        }
+        .search-bar:focus { border-color: #00ff41; }
+        
+        .search-options { margin-top: 20px; display: flex; justify-content: center; gap: 15px; }
+
+        /* === 4. CUSTOM RESULT PAGE (내부 결과 화면) === */
+        #l-results {
+            position: absolute; inset: 0; background: #050505;
+            display: none; flex-direction: column; padding: 20px 50px; overflow-y: auto; z-index: 9;
+        }
+        .res-header { margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px; }
+        .res-stats { font-size: 12px; color: #666; margin-bottom: 20px; }
+        
+        .res-card { margin-bottom: 25px; }
+        .res-title { font-size: 18px; color: #5588ff; margin-bottom: 5px; display: block; }
+        .res-url { font-size: 12px; color: #00ff41; margin-bottom: 5px; }
+        .res-desc { font-size: 14px; color: #ccc; line-height: 1.4; }
+
+        /* === 5. EXTERNAL FRAME (외부 검색) === */
+        #ext-frame { width: 100%; height: 100%; border: none; display: none; background: white; }
+
+        /* ANIMATIONS */
+        @keyframes glitch {
+            0% { text-shadow: 2px 2px 0px #f00; }
+            50% { text-shadow: -2px -2px 0px #00f; }
+            100% { text-shadow: 2px 2px 0px #f00; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toolbar">
+        <div class="status-dot"></div>
+        <div style="font-size:12px; color:#666;">ENCRYPTED_V4</div>
+        <input type="text" id="address-input" placeholder="L-Search Command Line..." onkeydown="if(event.key==='Enter') mainSearch()">
+        <button class="btn" onclick="mainSearch()">SEARCH</button>
+        <button class="btn" onclick="goHome()">HOME</button>
+        <button class="btn" id="panic-btn" onclick="panic()">PANIC(ESC)</button>
+    </div>
+
+    <div id="viewport">
+        <div id="l-home">
+            <div class="logo-area">
+                <div class="logo-main">L-SEARCH</div>
+                <div class="logo-sub">PRIVATE INTELLIGENCE NETWORK</div>
+            </div>
+            <div class="search-container">
+                <input type="text" class="search-bar" id="home-input" placeholder="Search keywords or URLs..." autofocus onkeydown="if(event.key==='Enter') mainSearch()">
+                <div class="search-options">
+                    <button class="btn" onclick="mainSearch()">Deep Search</button>
+                    <button class="btn" onclick="alert('시스템 로그: 보안 연결 정상.')">Security Check</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="l-results">
+            <div class="res-header">
+                <h2 style="margin:0; color:white;">L-Search Results</h2>
+            </div>
+            <div class="res-stats" id="res-stats">Found 0 results in 0.04 seconds (Encrypted)</div>
+            <div id="res-list"></div>
+        </div>
+
+        <iframe id="ext-frame" src="about:blank"></iframe>
+    </div>
+
+    <script>
+        // === 나만의 DB (여기에 원하는 검색 결과를 추가하세요!) ===
+        const LOCAL_DB = {
+            "내이름": [
+                { title: "사용자 프로필 - 관리자", url: "internal://user/admin", desc: "시스템 최고 관리자입니다. 접근 권한: 레벨 5." },
+                { title: "오늘의 할 일", url: "local://todo", desc: "1. HTML 코딩하기 2. 밥 먹기 3. L-Search 완성하기" }
+            ],
+            "leegonj": [
+                { title: "LeeGonJ OS 프로젝트", url: "https://github.com/leegonj", desc: "웹 기반 운영체제 프로젝트의 메인 저장소입니다." },
+                { title: "비밀 메모", url: "encrypted://memo", desc: "이 메시지는 암호화되어 있습니다. [해독 불가]" }
+            ],
+            "html": [
+                { title: "HTML - 위키백과", url: "https://ko.wikipedia.org/wiki/HTML", desc: "하이퍼 텍스트 마크업 언어(Hyper Text Markup Language)는 웹 페이지를 위한 지배적인 마크업 언어다." }
+            ],
+            "비밀": [
+                { title: "1급 기밀 문서", url: "top-secret://area51", desc: "경고: 허가받지 않은 접근입니다. IP가 추적되고 있습니다." }
+            ]
+        };
+
+        const home = document.getElementById('l-home');
+        const results = document.getElementById('l-results');
+        const extFrame = document.getElementById('ext-frame');
+        const addr = document.getElementById('address-input');
+        const homeInput = document.getElementById('home-input');
+        const resList = document.getElementById('res-list');
+
+        function mainSearch() {
+            let query = addr.value || homeInput.value;
+            if (!query) return;
+
+            // UI 초기화
+            home.style.display = 'none';
+            results.style.display = 'none';
+            extFrame.style.display = 'none';
+            addr.value = query;
+
+            // 1. 내부 DB 검색 로직
+            if (LOCAL_DB[query]) {
+                // DB에 있는 단어면 -> 나만의 결과 페이지 보여줌
+                showLocalResults(query, LOCAL_DB[query]);
+            } 
+            // 2. URL 직접 입력 시
+            else if (query.includes('.') && !query.includes(' ')) {
+                if (!query.startsWith('http')) query = 'https://' + query;
+                extFrame.src = query;
+                extFrame.style.display = 'block';
+            }
+            // 3. 외부 검색 (DB에 없는 단어) -> DuckDuckGo Lite (텍스트 기반이라 위화감 적음)
+            else {
+                // Bing 대신 가장 심플한 'DuckDuckGo Lite' 버전을 사용합니다.
+                // 광고나 로고가 적고 텍스트 위주라 해커 테마와 잘 어울립니다.
+                extFrame.src = "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query);
+                extFrame.style.display = 'block';
+            }
+        }
+
+        function showLocalResults(query, data) {
+            results.style.display = 'flex';
+            document.getElementById('res-stats').innerText = `Found ${data.length} internal records for '${query}'`;
+            resList.innerHTML = '';
+
+            data.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'res-card';
+                card.innerHTML = `
+                    <a href="${item.url.startsWith('http') ? item.url : '#'}" class="res-title" ${item.url.startsWith('http') ? 'target="ext-frame"' : 'onclick="alert(\'내부 보안 링크입니다.\')"'}>${item.title}</a>
+                    <div class="res-url">${item.url}</div>
+                    <div class="res-desc">${item.desc}</div>
+                `;
+                resList.appendChild(card);
+            });
+        }
+
+        function goHome() {
+            home.style.display = 'flex';
+            results.style.display = 'none';
+            extFrame.style.display = 'none';
+            extFrame.src = 'about:blank';
+            addr.value = '';
+            homeInput.value = '';
+            homeInput.focus();
+        }
+
+        function panic() {
+            window.location.href = "https://search.naver.com/search.naver?query=오늘날씨";
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') panic();
+        });
+
+    </script>
+</body>
+</html>
